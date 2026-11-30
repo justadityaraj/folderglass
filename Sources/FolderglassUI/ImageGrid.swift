@@ -37,7 +37,7 @@ struct Thumbnail: View {
 
     let url: URL
     let fallback: NSImage
-    @State private var image: NSImage?
+    @ViewState private var image: NSImage?
 
     init(url: URL, fallback: NSImage) {
         self.url = url

@@ -141,10 +141,10 @@ extension UserSettings.ContentsSort {
 }
 
 struct WelcomeView: View {
-    @State private var enabled = Extension.isEnabled
-    @State private var settings = UserSettings.load()
-    @State private var update = Updates.State.idle
-    @State private var didReset = false
+    @ViewState private var enabled = Extension.isEnabled
+    @ViewState private var settings = UserSettings.load()
+    @ViewState private var update = Updates.State.idle
+    @ViewState private var didReset = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
