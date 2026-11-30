@@ -5,7 +5,7 @@ import UniformTypeIdentifiers
 
 public struct PreviewView: View {
     @ObservedObject var model: PreviewModel
-    @State private var tab: Tab?
+    @ViewState private var tab: Tab?
 
     enum Tab: String, CaseIterable, Identifiable {
         case contents = "Contents", largest = "Largest", recent = "Recent", readme = "README", images = "Images"
@@ -214,8 +214,8 @@ struct FileTable: View {
 
     let items: [FileItem]
     let showsFolder: Bool
-    @State private var key: SortKey
-    @State private var ascending: Bool
+    @ViewState private var key: SortKey
+    @ViewState private var ascending: Bool
 
     init(items: [FileItem], showsFolder: Bool, initialSort: SortKey) {
         self.items = items

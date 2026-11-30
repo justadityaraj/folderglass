@@ -2,6 +2,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+if grep -rnw "@State" Sources; then echo "Use @ViewState: @State needs the SwiftUIMacros plugin, which Command Line Tools builds (Homebrew) do not have"; exit 1; fi
 swift run -c release FolderglassSelfCheck
 strings=Sources/FolderglassUI/Resources
 keys() { plutil -convert xml1 -o - "$1" | sed -n 's|.*<key>\(.*\)</key>.*|\1|p' | sort; }
