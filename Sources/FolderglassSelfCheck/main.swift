@@ -114,6 +114,58 @@ let worktree = root.appending(path: "wt")
 run(["git", "worktree", "add", "-q", "-b", "feature", worktree.path], in: repo)
 check(GitReader.read(worktree)?.branch == "feature", "linked worktree reads its own branch")
 
+let ignoreCases: [(String, String, Bool, Bool)] = [
+    ("\n#comment\n", "#comment", false, false), ("\\#name", "#name", false, true), ("\\!test", "!test", false, true),
+    ("*.log\n!keep.log", "sub/keep.log", false, false), ("!keep.log\n*.log", "keep.log", false, true),
+    ("build/", "src/build", true, true), ("build/", "build", false, false),
+    ("/tmp", "sub/tmp", true, false), ("/tmp", "tmp", true, true), ("a/b", "x/a/b", false, false),
+    ("a/*.js", "a/x/y.js", false, false), ("x?[0-9]", "a/xy3", false, true), ("x?[0-9]", "xa", false, false),
+    ("**/x", "x", false, true), ("**/x", "a/b/x", false, true), ("x/**", "x", true, false),
+    ("x/**", "x/d/file", false, true), ("a/**/b", "a/b", false, true), ("a/**/b", "a/x/y/b", true, true),
+    ("a/**/b", "a/c", false, false), ("plain   ", "plain", false, true), ("trail\\ ", "trail ", false, true),
+]
+for (pattern, path, directory, expected) in ignoreCases {
+    check((GitIgnore(pattern).ignored(path, isDirectory: directory) ?? false) == expected, "ignore \(pattern) for \(path)")
+}
+
+func gitUntracked(_ directory: URL) -> Int? {
+    let process = Process()
+    process.executableURL = URL(fileURLWithPath: "/usr/bin/git")
+    process.arguments = ["status", "--porcelain", "--untracked-files=all", "-z"]
+    process.currentDirectoryURL = directory
+    let output = Pipe()
+    process.standardOutput = output
+    guard (try? process.run()) != nil else { return nil }
+    let data = output.fileHandleForReading.readDataToEndOfFile()
+    process.waitUntilExit()
+    guard process.terminationStatus == 0 else { return nil }
+    return data.split(separator: 0).filter { $0.starts(with: "?? ".utf8) }.count
+}
+
+let node = root.appending(path: "node")
+write("{}", to: node.appending(path: "package.json"))
+run(["git", "init", "-q", "-b", "main"], in: node)
+check(GitReader.read(node)?.status?.untracked == 1, "new repository without an index")
+let excludes = root.appending(path: "global.ignore")
+write("*.tmp\n*.log\n", to: excludes)
+run(["git", "config", "core.excludesFile", excludes.path], in: node)
+write("*.cache\n!keep.log\n", to: node.appending(path: ".git/info/exclude"))
+write("node_modules/\n!node_modules/hidden.js\n*.log\n", to: node.appending(path: ".gitignore"))
+write("!keep.log\n*.test.js\n", to: node.appending(path: "src/.gitignore"))
+run(["git", "add", "."], in: node)
+run(git + ["commit", "-q", "-m", "Node project"], in: node)
+check(GitReader.read(node)?.status?.isClean == true, "clean Node checkout")
+for name in ["node_modules/hidden.js", "src/a.test.js", "src/debug.tmp", "build.cache", "keep.log", "src/keep.log", "index.js"] {
+    write("new", to: node.appending(path: name))
+}
+let newStatus = GitReader.read(node)?.status
+check(newStatus?.untracked == 2 && newStatus?.untracked == gitUntracked(node) && newStatus?.isClean == false, "nested ignores match git status")
+write("*.cache\n", to: repo.appending(path: ".git/info/exclude"))
+write("ignored", to: worktree.appending(path: "a.cache"))
+write("new", to: worktree.appending(path: "new.txt"))
+check(GitReader.read(worktree)?.status?.untracked == 1 && gitUntracked(worktree) == 1, "linked worktree uses common excludes")
+check(GitReader.read(node, statusBudget: 0)?.status?.untracked == nil, "no partial count after timeout")
+
 let manyFiles = root.appending(path: "manyfiles")
 let deepPath = "src/" + String(repeating: "nested-folder/", count: 12) + "deep.txt"
 for path in ["src/app/one.swift", "src/app/two.swift", "src/lib/util.swift", "zeta.txt", deepPath] {
@@ -146,7 +198,7 @@ check(stagedStatus() == GitStatus(modified: 0, deleted: 0, staged: true), "git a
 check(stagedStatus()?.isClean == false, "staged changes are not clean")
 run(git + ["commit", "-q", "-m", "Edit"], in: stagedRepo)
 run(["git", "rm", "-q", "--cached", "notes.md"], in: stagedRepo)
-check(stagedStatus() == GitStatus(modified: 0, deleted: 0, staged: true), "removing a file from the index is staged (got \(String(describing: stagedStatus())))")
+check(stagedStatus() == GitStatus(modified: 0, deleted: 0, staged: true, untracked: 1), "removing a file from the index is staged (got \(String(describing: stagedStatus())))")
 run(["git", "add", "notes.md"], in: stagedRepo)
 write("new\n", to: stagedRepo.appending(path: "later.txt"))
 run(["git", "add", "-N", "later.txt"], in: stagedRepo)

@@ -13,14 +13,16 @@ public struct GitStatus: Sendable, Equatable {
     public let modified: Int
     public let deleted: Int
     public let staged: Bool
+    public let untracked: Int?
 
-    public init(modified: Int, deleted: Int, staged: Bool = false) {
+    public init(modified: Int, deleted: Int, staged: Bool = false, untracked: Int? = 0) {
         self.modified = modified
         self.deleted = deleted
         self.staged = staged
+        self.untracked = untracked
     }
 
-    public var isClean: Bool { modified == 0 && deleted == 0 && !staged }
+    public var isClean: Bool { modified == 0 && deleted == 0 && !staged && untracked == 0 }
 }
 
 public struct GitInfo: Sendable {
@@ -53,7 +55,7 @@ public enum GitReader {
             branch: branch,
             head: head,
             lastCommit: commit,
-            status: status(root: root, gitDir: gitDir, headTree: head.map { headTree($0, in: commonDir) } ?? unbornTree(commonDir), budget: statusBudget),
+            status: status(root: root, gitDir: gitDir, commonDir: commonDir, headTree: head.map { headTree($0, in: commonDir) } ?? unbornTree(commonDir), budget: statusBudget),
             remote: remote(in: commonDir)
         )
     }
@@ -240,13 +242,18 @@ public enum GitReader {
         let sha: Data
     }
 
-    static func status(root: URL, gitDir: URL, headTree: Data?, budget: TimeInterval) -> GitStatus? {
+    static func status(root: URL, gitDir: URL, commonDir: URL, headTree: Data?, budget: TimeInterval) -> GitStatus? {
+        let deadline = Date().addingTimeInterval(budget)
+        if headTree == treeHash([], prefix: 0), !FileManager.default.fileExists(atPath: gitDir.appending(path: "index").path) {
+            let count = try? untracked(root: root, commonDir: commonDir, tracked: [], deadline: deadline)
+            return GitStatus(modified: 0, deleted: 0, untracked: count)
+        }
         guard let index = try? Data(contentsOf: gitDir.appending(path: "index"), options: .alwaysMapped),
               index.count >= 12, index.prefix(4) == Data("DIRC".utf8) else { return nil }
         let version = index.uint32(at: 4)
         guard (2...4).contains(version) else { return nil }
         let count = Int(index.uint32(at: 8))
-        let started = Date()
+        var tracked = Set<String>()
         var position = 12
         var modified = 0
         var deleted = 0
@@ -256,7 +263,7 @@ public enum GitReader {
 
         for _ in 0..<count {
             guard position + 62 <= index.count else { return nil }
-            if Date().timeIntervalSince(started) > budget { return nil }
+            if Task.isCancelled || Date() >= deadline { return nil }
             let mtime = index.uint32(at: position + 8)
             let mtimeNanos = index.uint32(at: position + 12)
             let mode = index.uint32(at: position + 24)
@@ -284,6 +291,7 @@ public enum GitReader {
                 position += ((nameStart - position) + pathBytes.count + 8) & ~7
             }
 
+            tracked.insert(path)
             let stage = (flags >> 12) & 0x3
             if stage != 0 {
                 unmerged = true
@@ -311,7 +319,8 @@ public enum GitReader {
             }
         }
         let staged = unmerged || headTree.map { treeHash(entries[...], prefix: 0) != $0 } ?? false
-        return GitStatus(modified: modified, deleted: deleted, staged: staged)
+        let newFiles = try? untracked(root: root, commonDir: commonDir, tracked: tracked, deadline: deadline)
+        return GitStatus(modified: modified, deleted: deleted, staged: staged, untracked: newFiles)
     }
 
     static func treeHash(_ entries: ArraySlice<IndexEntry>, prefix: Int) -> Data {

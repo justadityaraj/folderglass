@@ -22,6 +22,7 @@
 "Other" = "Other";
 "detached at %@" = "detached at %@";
 "clean" = "clean";
+"%lld new" = "%lld new";
 "staged" = "staged";
 "%lld modified" = "%lld modified";
 "%lld deleted" = "%lld deleted";

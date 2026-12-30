@@ -22,6 +22,7 @@
 "Other" = "其他";
 "detached at %@" = "分离于 %@";
 "clean" = "无改动";
+"%lld new" = "%lld 个新增";
 "staged" = "已暂存";
 "%lld modified" = "%lld 个已修改";
 "%lld deleted" = "%lld 个已删除";
