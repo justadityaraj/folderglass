@@ -238,10 +238,14 @@ let defaults = UserSettings()
 check(defaults.checkForUpdates && !defaults.showHiddenFiles && defaults.startTab == .automatic && defaults.contentsSort == .size && defaults.scanSeconds == 15 && defaults.skipNetworkDrives, "settings defaults")
 let partial = try? JSONDecoder().decode(UserSettings.self, from: Data(#"{"showHiddenFiles": true, "unknown": 1}"#.utf8))
 check(partial?.showHiddenFiles == true && partial?.checkForUpdates == true && partial?.scanSeconds == 15, "settings fill missing keys with defaults")
+check(partial?.compactHeader == false, "older settings keep the full header")
+let compact = try? JSONDecoder().decode(UserSettings.self, from: Data(#"{"compactHeader":true}"#.utf8))
+check(compact?.compactHeader == true, "compact header can be enabled")
 let unknownSort = try? JSONDecoder().decode(UserSettings.self, from: Data(#"{"contentsSort": "color"}"#.utf8))
 check(unknownSort?.contentsSort == .size, "unknown sort order falls back to size")
 let settingsFile = root.appending(path: "prefs/settings.json")
 var changed = UserSettings()
+changed.compactHeader = true
 changed.startTab = .largest
 changed.scanSeconds = 5
 changed.contentsSort = .name
