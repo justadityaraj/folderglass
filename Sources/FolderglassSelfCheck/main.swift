@@ -298,11 +298,16 @@ let partial = try? JSONDecoder().decode(UserSettings.self, from: Data(#"{"showHi
 check(partial?.showHiddenFiles == true && partial?.checkForUpdates == true && partial?.scanSeconds == 15, "settings fill missing keys with defaults")
 let unknownSort = try? JSONDecoder().decode(UserSettings.self, from: Data(#"{"contentsSort": "color"}"#.utf8))
 check(unknownSort?.contentsSort == .size, "unknown sort order falls back to size")
+check(partial?.panelSize.width == 820 && partial?.panelSize.height == 600, "existing settings retain the original preview size")
+let dimensions = try? JSONDecoder().decode(UserSettings.self, from: Data(#"{"panelWidth":-50,"panelHeight":780}"#.utf8))
+check(dimensions?.panelSize.width == 820 && dimensions?.panelSize.height == 780, "invalid dimensions fall back independently")
 let settingsFile = root.appending(path: "prefs/settings.json")
 var changed = UserSettings()
 changed.startTab = .largest
 changed.scanSeconds = 5
 changed.contentsSort = .name
+changed.panelWidth = 1080
+changed.panelHeight = 740
 try? changed.save(to: settingsFile)
 check(UserSettings.load(from: settingsFile) == changed, "settings round-trip through the file")
 check(UserSettings.load(from: root.appending(path: "missing.json")) == UserSettings(), "missing settings file gives defaults")

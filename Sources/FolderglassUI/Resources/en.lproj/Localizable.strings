@@ -47,6 +47,9 @@
 "Show hidden files" = "Show hidden files";
 "Open on tab" = "Open on tab";
 "Sort Contents by" = "Sort Contents by";
+"Panel size (points)" = "Panel size (points)";
+"Width" = "Width";
+"Height" = "Height";
 "Stop counting after" = "Stop counting after";
 "%lld seconds" = "%lld seconds";
 "Count only the top level on network drives" = "Count only the top level on network drives";

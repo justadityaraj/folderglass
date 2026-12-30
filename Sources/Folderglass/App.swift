@@ -194,6 +194,13 @@ struct WelcomeView: View {
                     }
                     .fixedSize()
                 }
+                row(localized("Panel size (points)")) {
+                    HStack(spacing: 6) {
+                        dimension(localized("Width"), value: $settings.panelWidth, range: UserSettings.panelWidths)
+                        Text("×").foregroundStyle(.secondary)
+                        dimension(localized("Height"), value: $settings.panelHeight, range: UserSettings.panelHeights)
+                    }
+                }
                 row(localized("Stop counting after")) {
                     Picker("", selection: $settings.scanSeconds) {
                         ForEach([5, 15, 30], id: \.self) { Text(localized("\($0) seconds")).tag(Double($0)) }
@@ -239,6 +246,20 @@ struct WelcomeView: View {
             if case .available = result { update = result }
         }
         .onChange(of: settings) { _, new in try? new.save() }
+    }
+
+    private func dimension(_ title: String, value: Binding<Int>, range: ClosedRange<Int>) -> some View {
+        let formatter = NumberFormatter()
+        formatter.minimum = NSNumber(value: range.lowerBound)
+        formatter.maximum = NSNumber(value: range.upperBound)
+        formatter.allowsFloats = false
+        return HStack(spacing: 3) {
+            TextField(title, value: value, formatter: formatter)
+                .multilineTextAlignment(.trailing)
+                .frame(width: 56)
+            Stepper(title, value: value, in: range, step: 20)
+        }
+        .help(title)
     }
 
     private func row(_ title: String, @ViewBuilder control: () -> some View) -> some View {

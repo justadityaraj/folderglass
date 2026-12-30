@@ -1,4 +1,5 @@
 import AppKit
+import FolderglassCore
 import FolderglassUI
 import Quartz
 import SwiftUI
@@ -9,7 +10,7 @@ final class PreviewViewController: NSViewController, QLPreviewingController {
 
     override func loadView() {
         view = NSView()
-        preferredContentSize = NSSize(width: 820, height: 600)
+        preferredContentSize = UserSettings.load().panelSize
     }
 
     func preparePreviewOfFile(at url: URL) async throws {
