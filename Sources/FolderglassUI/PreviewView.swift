@@ -115,7 +115,11 @@ public struct PreviewView: View {
                 switch selected {
                 case .contents:
                     VStack(alignment: .leading, spacing: 6) {
-                        FileTable(items: model.summary?.children ?? [], showsFolder: false, initialSort: FileTable.SortKey(model.settings.contentsSort))
+                        FileTable(
+                            items: model.summary?.children ?? [], showsFolder: false, initialSort: FileTable.SortKey(model.settings.contentsSort),
+                            root: model.content == .folder && !model.topLevelOnly ? model.url : nil,
+                            totals: model.summary?.folderTotals ?? [:]
+                        )
                         if let summary = model.summary, summary.childCount > summary.children.count {
                             Text(localized("Showing the \(summary.children.count) largest of \(summary.childCount) items")).font(.caption).foregroundStyle(.secondary)
                         }
@@ -212,12 +216,30 @@ struct FileTable: View {
         }
     }
 
+    private enum Listing {
+        case loading, unavailable, loaded([FolderScanner.Child])
+    }
+
+    private struct Row: Identifiable {
+        let item: FileItem
+        let depth: Int
+        let counted: Bool
+        var id: String { item.path }
+    }
+
     let items: [FileItem]
     let showsFolder: Bool
+    let root: URL?
+    let totals: [String: FileItem]
+    @ViewState private var listings: [String: Listing] = [:]
+    @ViewState private var selected: FileItem?
+    @FocusState private var focused: Bool
     @ViewState private var key: SortKey
     @ViewState private var ascending: Bool
 
-    init(items: [FileItem], showsFolder: Bool, initialSort: SortKey) {
+    init(items: [FileItem], showsFolder: Bool, initialSort: SortKey, root: URL? = nil, totals: [String: FileItem] = [:]) {
+        self.root = root
+        self.totals = totals
         self.items = items
         self.showsFolder = showsFolder
         _key = State(initialValue: initialSort)
@@ -226,7 +248,7 @@ struct FileTable: View {
 
     private var columns: [SortKey] { showsFolder ? [.name, .folder, .size, .modified] : [.name, .size, .items, .modified] }
 
-    private var sorted: [FileItem] {
+    private func sorted(_ items: [FileItem]) -> [FileItem] {
         let ordered: [FileItem]
         switch key {
         case .name: ordered = items.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
@@ -236,6 +258,49 @@ struct FileTable: View {
         case .modified: ordered = items.sorted { $0.sortDate < $1.sortDate }
         }
         return ascending ? ordered : ordered.reversed()
+    }
+
+    private var rows: [Row] {
+        var result: [Row] = []
+        func append(_ items: [FileItem], depth: Int, missing: Set<String> = []) {
+            for item in sorted(items) {
+                result.append(Row(item: item, depth: depth, counted: !missing.contains(item.path)))
+                guard case .loaded(let children) = listings[item.path] else { continue }
+                var unknown = Set<String>()
+                let resolved = children.map { child -> FileItem in
+                    guard child.needsTotal else { return child.item }
+                    if let total = totals[child.item.path] { return total }
+                    unknown.insert(child.item.path)
+                    return child.item
+                }
+                append(resolved, depth: depth + 1, missing: unknown)
+            }
+        }
+        append(items, depth: 0)
+        return result
+    }
+
+    private func canExpand(_ item: FileItem) -> Bool {
+        guard let root, item.isDirectory else { return false }
+        return !FolderScanner.skippedFolders.contains(root.appending(path: item.path).path)
+    }
+
+    private func toggle(_ item: FileItem) {
+        focused = true
+        selected = item
+        if listings[item.path] == nil {
+            listings[item.path] = .loading
+        } else {
+            listings = listings.filter { $0.key != item.path && !$0.key.hasPrefix(item.path + "/") }
+        }
+    }
+
+    private func load(_ path: String) async {
+        guard let root, case .loading = listings[path] else { return }
+        let job = Task.detached(priority: .userInitiated) { try? FolderScanner.children(of: path, under: root) }
+        let children = await withTaskCancellationHandler { await job.value } onCancel: { job.cancel() }
+        guard !Task.isCancelled, case .loading = listings[path] else { return }
+        listings[path] = children.map(Listing.loaded) ?? .unavailable
     }
 
     var body: some View {
@@ -264,17 +329,65 @@ struct FileTable: View {
             Divider()
             ScrollView {
                 LazyVStack(spacing: 0) {
-                    ForEach(Array(sorted.enumerated()), id: \.element.id) { index, item in
-                        FileRow(item: item, columns: columns)
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 4)
-                            .background(index.isMultiple(of: 2) ? Color.clear : Color.primary.opacity(0.045))
+                    ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
+                        tableRow(row, index: index)
                     }
                 }
+            }
+            .focusable(root != nil)
+            .focused($focused)
+            .focusEffectDisabled()
+            .onKeyPress(.rightArrow) {
+                guard let selected, canExpand(selected), listings[selected.path] == nil else { return .ignored }
+                toggle(selected)
+                return .handled
+            }
+            .onKeyPress(.leftArrow) {
+                guard let selected, listings[selected.path] != nil else { return .ignored }
+                toggle(selected)
+                return .handled
             }
         }
         .background(Color(nsColor: .textBackgroundColor))
         .clipShape(RoundedRectangle(cornerRadius: 8))
+    }
+
+    @ViewBuilder private func tableRow(_ row: Row, index: Int) -> some View {
+        let item = row.item
+        let indent = CGFloat(min(row.depth, 6)) * 14
+        let stripe = index.isMultiple(of: 2) ? Color.clear : Color.primary.opacity(0.045)
+        let content = FileRow(item: item, columns: columns, indent: root == nil ? 0 : indent + 20, counted: row.counted)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 4)
+            .background(selected?.path == item.path ? Color.accentColor.opacity(0.18) : stripe)
+            .contentShape(Rectangle())
+        if root == nil {
+            content
+        } else {
+            Button {
+                focused = true
+                selected = item
+            } label: { content }
+            .buttonStyle(.plain)
+            .overlay(alignment: .leading) {
+                if canExpand(item) {
+                    let expanded = listings[item.path] != nil
+                    Button { toggle(item) } label: {
+                        Image(systemName: expanded ? "chevron.down" : "chevron.right")
+                            .font(.caption.weight(.bold)).frame(width: 20, height: 20).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .padding(.leading, indent + 9)
+                    .accessibilityLabel(expanded ? localized("Collapse folder") : localized("Expand folder"))
+                    .task(id: expanded) { if expanded { await load(item.path) } }
+                }
+            }
+            .overlay(alignment: .trailing) {
+                if case .unavailable = listings[item.path] {
+                    Image(systemName: "exclamationmark.triangle").help(localized("Couldn’t list folder"))
+                }
+            }
+        }
     }
 
     static func title(_ column: SortKey) -> String {
@@ -307,11 +420,20 @@ struct ColumnWidth: ViewModifier {
 struct FileRow: View {
     let item: FileItem
     let columns: [FileTable.SortKey]
+    let indent: CGFloat
+    let counted: Bool
 
     var body: some View {
         HStack(spacing: 12) {
             ForEach(columns, id: \.self) { column in
-                cell(column).modifier(ColumnWidth(column: column))
+                Group {
+                    if !counted, column != .name {
+                        Text(column == .size ? localized("Not counted") : "").font(.caption).foregroundStyle(.secondary)
+                    } else {
+                        cell(column)
+                    }
+                }
+                .modifier(ColumnWidth(column: column))
             }
         }
         .lineLimit(1)
@@ -321,6 +443,7 @@ struct FileRow: View {
         switch column {
         case .name:
             HStack(spacing: 6) {
+                if indent > 0 { Color.clear.frame(width: indent - 6, height: 16) }
                 Image(nsImage: Format.icon(for: item)).resizable().frame(width: 16, height: 16)
                 Text(item.name).truncationMode(.middle)
             }

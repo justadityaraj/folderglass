@@ -5,7 +5,7 @@ public enum ZipListing {
         guard let all = entries(of: url, limit: limits.maxItems) else { return nil }
         let wrapper = singleTopFolder(all)
         let items = wrapper.map { unwrapping(all, from: $0) } ?? all
-        var tally = FolderTally()
+        var tally = FolderTally(trackSubfolders: false)
         if items.count >= limits.maxItems { tally.markLimitHit() }
         var folders = Set<String>()
         for item in items where item.isDirectory { folders.insert(item.path) }
