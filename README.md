@@ -24,7 +24,7 @@ https://github.com/user-attachments/assets/bb9215a0-34ae-41e1-b039-8b93644f08f0
 - **Real folder size.** Counts every file in every subfolder, scanned in the background so Finder never waits. Results fill in as the scan runs.
 - **File-type breakdown.** A bar shows how much space video, images, code, documents, archives and audio take.
 - **Contents, Largest, Recent.** Sortable tables of the folder's items with their full sizes, the 100 largest files anywhere inside, and the 100 most recently changed.
-- **Git at a glance.** Branch, last commit, author, and how many tracked files are modified or deleted. Linked worktrees work too.
+- **Git at a glance.** Branch, last commit, author, and how many files are modified, deleted or new. Linked worktrees work too.
 - **README inside the preview.** Headings, lists, code blocks, quotes and tables, rendered offline.
 - **Image grid.** Folders that are mostly pictures open straight to thumbnails.
 - **Zip contents.** Press Space on a `.zip` to see its files, sizes and type breakdown.

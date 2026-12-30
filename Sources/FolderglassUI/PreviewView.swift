@@ -175,7 +175,7 @@ struct GitCard: View {
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 8) {
                     Text(git.branch ?? localized("detached at \(String(git.head?.prefix(7) ?? "?"))")).font(.callout.weight(.semibold))
-                    if let status = git.status {
+                    if let status = git.status, !Format.gitStatus(status).isEmpty {
                         Text(Format.gitStatus(status))
                             .font(.caption.weight(.medium))
                             .padding(.horizontal, 7).padding(.vertical, 2)
@@ -359,6 +359,7 @@ enum Format {
             status.staged ? localized("staged") : nil,
             status.modified > 0 ? localized("\(status.modified) modified") : nil,
             status.deleted > 0 ? localized("\(status.deleted) deleted") : nil,
+            status.untracked.flatMap { $0 > 0 ? localized("\($0) new") : nil },
         ]
             .compactMap { $0 }.joined(separator: ", ")
     }
