@@ -11,6 +11,7 @@ public struct UserSettings: Codable, Equatable, Sendable {
 
     public var checkForUpdates = true
     public var showHiddenFiles = false
+    public var compactHeader = false
     public var startTab = StartTab.automatic
     public var contentsSort = ContentsSort.size
     public var scanSeconds: Double = 15
@@ -29,6 +30,7 @@ public struct UserSettings: Codable, Equatable, Sendable {
         let defaults = UserSettings()
         checkForUpdates = try values.decodeIfPresent(Bool.self, forKey: .checkForUpdates) ?? defaults.checkForUpdates
         showHiddenFiles = try values.decodeIfPresent(Bool.self, forKey: .showHiddenFiles) ?? defaults.showHiddenFiles
+        compactHeader = (try? values.decode(Bool.self, forKey: .compactHeader)) ?? defaults.compactHeader
         startTab = (try? values.decodeIfPresent(StartTab.self, forKey: .startTab)) ?? defaults.startTab
         contentsSort = (try? values.decodeIfPresent(ContentsSort.self, forKey: .contentsSort)) ?? defaults.contentsSort
         scanSeconds = try values.decodeIfPresent(Double.self, forKey: .scanSeconds) ?? defaults.scanSeconds

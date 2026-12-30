@@ -47,7 +47,9 @@ public struct PreviewView: View {
             } else {
                 VStack(alignment: .leading, spacing: 14) {
                     header
-                    if let summary = model.summary, !summary.kinds.isEmpty { TypeBreakdown(kinds: summary.kinds) }
+                    if !model.settings.compactHeader, let summary = model.summary, !summary.kinds.isEmpty {
+                        TypeBreakdown(kinds: summary.kinds)
+                    }
                     if let git = model.git { GitCard(git: git) }
                     tabs
                 }
@@ -75,12 +77,17 @@ public struct PreviewView: View {
 
     private var header: some View {
         HStack(alignment: .center, spacing: 12) {
-            Image(nsImage: model.icon)
-                .resizable()
-                .frame(width: 44, height: 44)
-            VStack(alignment: .leading, spacing: 3) {
-                Text(model.title).font(.title2.weight(.semibold)).lineLimit(1).truncationMode(.middle)
-                Text(subtitle).font(.callout).foregroundStyle(.secondary).lineLimit(1)
+            if model.settings.compactHeader {
+                Text(model.title).font(.headline).lineLimit(1).truncationMode(.middle).help(model.title)
+                Text(subtitle).font(.callout).foregroundStyle(.secondary).lineLimit(1).help(subtitle)
+            } else {
+                Image(nsImage: model.icon)
+                    .resizable()
+                    .frame(width: 44, height: 44)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(model.title).font(.title2.weight(.semibold)).lineLimit(1).truncationMode(.middle)
+                    Text(subtitle).font(.callout).foregroundStyle(.secondary).lineLimit(1)
+                }
             }
             Spacer(minLength: 8)
             if let summary = model.summary, !summary.isComplete, !summary.hitLimit {

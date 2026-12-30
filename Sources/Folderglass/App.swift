@@ -181,6 +181,7 @@ struct WelcomeView: View {
             .foregroundStyle(.secondary)
 
             settingsSection(localized("Preview")) {
+                row(localized("Compact header")) { Toggle("", isOn: $settings.compactHeader) }
                 row(localized("Show hidden files")) { Toggle("", isOn: $settings.showHiddenFiles) }
                 row(localized("Open on tab")) {
                     Picker("", selection: $settings.startTab) {

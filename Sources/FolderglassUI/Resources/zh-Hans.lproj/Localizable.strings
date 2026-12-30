@@ -44,6 +44,7 @@
 "README, Markdown and zip files preview too." = "README、Markdown 和 zip 文件也能预览。";
 "Preview" = "预览";
 "General" = "通用";
+"Compact header" = "紧凑标题栏";
 "Show hidden files" = "显示隐藏文件";
 "Open on tab" = "默认打开的标签页";
 "Sort Contents by" = "“内容”排序方式";
