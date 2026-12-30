@@ -35,7 +35,9 @@ public enum GitReader {
     public static func read(_ root: URL, statusBudget: TimeInterval = 3) -> GitInfo? {
         guard !FolderScanner.isDataless(root), let gitDir = gitDirectory(for: root), !FolderScanner.isDataless(gitDir) else { return nil }
         let commonDir = commonDirectory(for: gitDir)
-        guard !FolderScanner.isDataless(commonDir), !FolderScanner.isDataless(gitDir.appending(path: "HEAD")) else { return nil }
+        guard !FolderScanner.isDataless(commonDir),
+              !FolderScanner.isDataless(gitDir.appending(path: "HEAD")),
+              !FolderScanner.isDataless(gitDir.appending(path: "index")) else { return nil }
         let headRef = text(gitDir.appending(path: "HEAD"))?.trimmingCharacters(in: .whitespacesAndNewlines)
         var branch: String?
         var head: String?
@@ -239,8 +241,7 @@ public enum GitReader {
     }
 
     static func status(root: URL, gitDir: URL, headTree: Data?, budget: TimeInterval) -> GitStatus? {
-        let indexURL = gitDir.appending(path: "index")
-        guard !FolderScanner.isDataless(indexURL), let index = try? Data(contentsOf: indexURL, options: .alwaysMapped),
+        guard let index = try? Data(contentsOf: gitDir.appending(path: "index"), options: .alwaysMapped),
               index.count >= 12, index.prefix(4) == Data("DIRC".utf8) else { return nil }
         let version = index.uint32(at: 4)
         guard (2...4).contains(version) else { return nil }
