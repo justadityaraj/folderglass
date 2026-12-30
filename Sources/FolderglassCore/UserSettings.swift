@@ -15,6 +15,12 @@ public struct UserSettings: Codable, Equatable, Sendable {
     public var contentsSort = ContentsSort.size
     public var scanSeconds: Double = 15
     public var skipNetworkDrives = true
+    public static let panelWidths = 640...2560
+    public static let panelHeights = 400...1600
+    public var panelWidth = 820
+    public var panelHeight = 600
+
+    public var panelSize: CGSize { CGSize(width: CGFloat(panelWidth), height: CGFloat(panelHeight)) }
 
     public init() {}
 
@@ -27,6 +33,8 @@ public struct UserSettings: Codable, Equatable, Sendable {
         contentsSort = (try? values.decodeIfPresent(ContentsSort.self, forKey: .contentsSort)) ?? defaults.contentsSort
         scanSeconds = try values.decodeIfPresent(Double.self, forKey: .scanSeconds) ?? defaults.scanSeconds
         skipNetworkDrives = try values.decodeIfPresent(Bool.self, forKey: .skipNetworkDrives) ?? defaults.skipNetworkDrives
+        if let width = try? values.decode(Int.self, forKey: .panelWidth), Self.panelWidths.contains(width) { panelWidth = width }
+        if let height = try? values.decode(Int.self, forKey: .panelHeight), Self.panelHeights.contains(height) { panelHeight = height }
     }
 
     public static var fileURL: URL {

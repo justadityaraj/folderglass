@@ -44,6 +44,9 @@
 "Show hidden files" = "显示隐藏文件";
 "Open on tab" = "默认打开的标签页";
 "Sort Contents by" = "“内容”排序方式";
+"Panel size (points)" = "预览面板大小（点）";
+"Width" = "宽度";
+"Height" = "高度";
 "Stop counting after" = "统计时间上限";
 "%lld seconds" = "%lld 秒";
 "Count only the top level on network drives" = "网络驱动器上只统计顶层";
