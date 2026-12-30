@@ -4,6 +4,8 @@
 "README" = "README";
 "Images" = "Images";
 "Couldn't read this archive" = "Couldn't read this archive";
+"Not downloaded" = "Not downloaded";
+"%lld not downloaded" = "%lld not downloaded";
 "Scanning…" = "Scanning…";
 "%lld files" = "%lld files";
 "%lld folders" = "%lld folders";

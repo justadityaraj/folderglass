@@ -59,6 +59,12 @@ check(summary.kinds.first?.kind == .image && summary.kinds.first?.count == 2, "i
 check(summary.imageCount == 2 && summary.images.map(\.name) == ["big.png", "small.jpg"], "images collected for the grid in name order")
 check(progressCalls > 0, "progress reported while scanning")
 
+let cloud = FolderScanner.scan(root, isDataless: { ["assets", "README.md"].contains($0.lastPathComponent) })
+check(cloud.datalessCount == 2 && cloud.fileCount == 3 && cloud.folderCount == 2, "cloud folders count once without their children")
+check(cloud.children.contains { $0.path == "assets" && $0.isDataless && $0.itemCount == 0 }, "cloud folder is marked")
+check(cloud.readme == nil && cloud.images.isEmpty && cloud.totalSize == summary.totalSize - 5300, "skip cloud README and preserve its logical size")
+check(FolderScanner.scan(root, isDataless: { _ in true }).children.isEmpty, "a dataless root is never enumerated")
+
 let limited = FolderScanner.scan(root, limits: ScanLimits(maxItems: 2))
 check(limited.hitLimit && !limited.isComplete, "item limit stops the scan")
 

@@ -4,6 +4,8 @@
 "README" = "README";
 "Images" = "图片";
 "Couldn't read this archive" = "无法读取此压缩包";
+"Not downloaded" = "未下载";
+"%lld not downloaded" = "%lld 项未下载";
 "Scanning…" = "正在扫描…";
 "%lld files" = "%lld 个文件";
 "%lld folders" = "%lld 个文件夹";

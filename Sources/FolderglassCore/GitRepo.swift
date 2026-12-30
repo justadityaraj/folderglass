@@ -33,8 +33,9 @@ public struct GitInfo: Sendable {
 
 public enum GitReader {
     public static func read(_ root: URL, statusBudget: TimeInterval = 3) -> GitInfo? {
-        guard let gitDir = gitDirectory(for: root) else { return nil }
+        guard !FolderScanner.isDataless(root), let gitDir = gitDirectory(for: root), !FolderScanner.isDataless(gitDir) else { return nil }
         let commonDir = commonDirectory(for: gitDir)
+        guard !FolderScanner.isDataless(commonDir), !FolderScanner.isDataless(gitDir.appending(path: "HEAD")) else { return nil }
         let headRef = text(gitDir.appending(path: "HEAD"))?.trimmingCharacters(in: .whitespacesAndNewlines)
         var branch: String?
         var head: String?
@@ -154,12 +155,14 @@ public enum GitReader {
     static func object(_ hash: String, in commonDir: URL) -> Data? {
         let objects = commonDir.appending(path: "objects")
         let loose = objects.appending(path: String(hash.prefix(2))).appending(path: String(hash.dropFirst(2)))
-        if let compressed = try? Data(contentsOf: loose), let raw = inflate(compressed, capacity: 1 << 20),
+        guard !FolderScanner.isDataless(objects) else { return nil }
+        if !FolderScanner.isDataless(loose), let compressed = try? Data(contentsOf: loose), let raw = inflate(compressed, capacity: 1 << 20),
            let nul = raw.firstIndex(of: 0), raw.prefix(upTo: nul).starts(with: Data("commit".utf8)) {
             return raw.suffix(from: nul + 1)
         }
-        guard let sha = Data(hex: hash),
-              let packs = try? FileManager.default.contentsOfDirectory(at: objects.appending(path: "pack"), includingPropertiesForKeys: nil) else { return nil }
+        let pack = objects.appending(path: "pack")
+        guard let sha = Data(hex: hash), !FolderScanner.isDataless(pack),
+              let packs = try? FileManager.default.contentsOfDirectory(at: pack, includingPropertiesForKeys: nil) else { return nil }
         for idx in packs where idx.pathExtension == "idx" {
             guard let offset = packOffset(of: sha, idx: idx) else { continue }
             return packedCommit(at: offset, pack: idx.deletingPathExtension().appendingPathExtension("pack"))
@@ -168,7 +171,7 @@ public enum GitReader {
     }
 
     static func packOffset(of sha: Data, idx: URL) -> UInt64? {
-        guard let data = try? Data(contentsOf: idx, options: .alwaysMapped), data.count > 1032,
+        guard !FolderScanner.isDataless(idx), let data = try? Data(contentsOf: idx, options: .alwaysMapped), data.count > 1032,
               data.prefix(4) == Data([0xFF, 0x74, 0x4F, 0x63]), data.uint32(at: 4) == 2 else { return nil }
         let first = Int(sha[sha.startIndex])
         let total = Int(data.uint32(at: 8 + 255 * 4))
@@ -194,7 +197,7 @@ public enum GitReader {
     }
 
     static func packedCommit(at offset: UInt64, pack: URL) -> Data? {
-        guard let data = try? Data(contentsOf: pack, options: .alwaysMapped), offset < data.count else { return nil }
+        guard !FolderScanner.isDataless(pack), let data = try? Data(contentsOf: pack, options: .alwaysMapped), offset < data.count else { return nil }
         var position = data.startIndex + Int(offset)
         var byte = data[position]
         guard (byte >> 4) & 0x7 == 1 else { return nil }
@@ -236,7 +239,8 @@ public enum GitReader {
     }
 
     static func status(root: URL, gitDir: URL, headTree: Data?, budget: TimeInterval) -> GitStatus? {
-        guard let index = try? Data(contentsOf: gitDir.appending(path: "index"), options: .alwaysMapped),
+        let indexURL = gitDir.appending(path: "index")
+        guard !FolderScanner.isDataless(indexURL), let index = try? Data(contentsOf: indexURL, options: .alwaysMapped),
               index.count >= 12, index.prefix(4) == Data("DIRC".utf8) else { return nil }
         let version = index.uint32(at: 4)
         guard (2...4).contains(version) else { return nil }
@@ -293,6 +297,7 @@ public enum GitReader {
                 deleted += 1
                 continue
             }
+            if info.st_flags & UInt32(SF_DATALESS) != 0 { return nil }
             if UInt32(truncatingIfNeeded: info.st_size) != size {
                 modified += 1
             } else if UInt32(truncatingIfNeeded: info.st_mtimespec.tv_sec) != mtime
@@ -346,7 +351,7 @@ public enum GitReader {
     }
 
     static func blobHash(_ file: URL, size: Int) -> Data? {
-        guard size <= 16 << 20, let content = try? Data(contentsOf: file) else { return nil }
+        guard size <= 16 << 20, !FolderScanner.isDataless(file), let content = try? Data(contentsOf: file) else { return nil }
         var hasher = Insecure.SHA1()
         hasher.update(data: Data("blob \(content.count)\0".utf8))
         hasher.update(data: content)
@@ -354,7 +359,8 @@ public enum GitReader {
     }
 
     static func text(_ url: URL) -> String? {
-        try? String(contentsOf: url, encoding: .utf8)
+        guard !FolderScanner.isDataless(url) else { return nil }
+        return try? String(contentsOf: url, encoding: .utf8)
     }
 }
 

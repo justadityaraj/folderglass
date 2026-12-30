@@ -13,6 +13,7 @@ final class PreviewViewController: NSViewController, QLPreviewingController {
     }
 
     func preparePreviewOfFile(at url: URL) async throws {
+        setiopolicy_np(IOPOL_TYPE_VFS_MATERIALIZE_DATALESS_FILES, IOPOL_SCOPE_PROCESS, IOPOL_MATERIALIZE_DATALESS_FILES_OFF)
         let model = PreviewModel(url: url, content: PreviewModel.content(for: url))
         self.model = model
         let host = NSHostingView(rootView: PreviewView(model: model))
