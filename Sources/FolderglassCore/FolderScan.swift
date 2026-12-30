@@ -38,6 +38,7 @@ public struct FolderSummary: Sendable {
     public var children: [FileItem] = []
     public var largest: [FileItem] = []
     public var recent: [FileItem] = []
+    public fileprivate(set) var folderTotals: [String: FileItem] = [:]
     public var images: [FileItem] = []
     public var imageCount = 0
     public var childCount = 0
@@ -57,6 +58,7 @@ public struct FolderTally {
     public static let listLimit = 100
     public static let imageLimit = 120
     public static let childLimit = 500
+    public static let folderLimit = 50_000
 
     private var summary = FolderSummary()
     private var kinds: [FileKind: KindTotal] = [:]
@@ -68,12 +70,15 @@ public struct FolderTally {
     private var recent: [FileItem] = []
     private var images: [FileItem] = []
     private let includeHidden: Bool
+    private let trackSubfolders: Bool
 
-    public init(includeHidden: Bool = false) {
+    public init(includeHidden: Bool = false, trackSubfolders: Bool = true) {
         self.includeHidden = includeHidden
+        self.trackSubfolders = trackSubfolders
     }
 
-    public mutating func add(_ item: FileItem) {
+    public mutating func add(_ item: FileItem, isPackage: Bool = false) {
+        if trackSubfolders { recordTotals(item, isPackage: isPackage) }
         let top = item.path.split(separator: "/", maxSplits: 1).first.map(String.init) ?? item.path
         let isTopLevel = top == item.path
 
@@ -158,6 +163,27 @@ public struct FolderTally {
         )
     }
 
+    private mutating func recordTotals(_ item: FileItem, isPackage: Bool) {
+        guard item.path.contains("/") else { return }
+        if (item.isDirectory || isPackage), summary.folderTotals.count < Self.folderLimit, summary.folderTotals[item.path] == nil {
+            summary.folderTotals[item.path] = item
+        }
+        guard !item.isDirectory else { return }
+        var path = item.path[...]
+        while let slash = path.lastIndex(of: "/") {
+            path = path[..<slash]
+            guard path.contains("/") else { break }
+            let key = String(path)
+            let old = summary.folderTotals[key]
+            guard old != nil || summary.folderTotals.count < Self.folderLimit else { continue }
+            summary.folderTotals[key] = FileItem(
+                path: key, size: (old?.size ?? 0).saturatingAdd(item.size),
+                modified: [old?.itemCount == 0 ? nil : old?.modified, item.modified].compactMap { $0 }.max(),
+                isDirectory: true, itemCount: (old?.itemCount ?? 0) + 1
+            )
+        }
+    }
+
     private mutating func trim() {
         largest = Array(largest.sorted { $0.size > $1.size }.prefix(Self.listLimit))
         recent = Array(recent.sorted { ($0.modified ?? .distantPast) > ($1.modified ?? .distantPast) }.prefix(Self.listLimit))
@@ -223,7 +249,7 @@ public enum FolderScanner {
         let rootPaths = Set([root.standardizedFileURL.path, resolved.map { String(cString: $0) } ?? root.path])
 
         func flushPackage() {
-            if let open = package { tally.add(open.item) }
+            if let open = package { tally.add(open.item, isPackage: true) }
             package = nil
         }
 
@@ -272,6 +298,36 @@ public enum FolderScanner {
         }
         flushPackage()
         return tally.snapshot(complete: !limited)
+    }
+
+    public struct Child: Sendable {
+        public let item: FileItem
+        public let needsTotal: Bool
+    }
+
+    public static func children(of path: String, under root: URL) throws -> [Child] {
+        var directory = root
+        for part in path.split(separator: "/") {
+            guard part != ".", part != ".." else { throw CocoaError(.fileReadInvalidFileName) }
+            directory.append(path: String(part))
+            var info = stat()
+            guard !skippedFolders.contains(directory.path), lstat(directory.path, &info) == 0,
+                  info.st_mode & S_IFMT == S_IFDIR, info.st_flags & UInt32(SF_DATALESS) == 0,
+                  try directory.resourceValues(forKeys: [.isPackageKey]).isPackage != true else {
+                throw CocoaError(.fileReadNoPermission)
+            }
+        }
+        try Task.checkCancellation()
+        let urls = try FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: keys)
+        let properties = Set(keys)
+        return try urls.map { url in
+            try Task.checkCancellation()
+            let values = try url.resourceValues(forKeys: properties)
+            let folder = values.isDirectory == true && values.isSymbolicLink != true
+            let item = FileItem(path: path + "/" + url.lastPathComponent, size: folder ? 0 : Int64(values.fileSize ?? 0),
+                                modified: values.contentModificationDate, isDirectory: folder && values.isPackage != true)
+            return Child(item: item, needsTotal: folder)
+        }
     }
 
     static func relativePath(of url: URL, under rootPaths: Set<String>) -> String {

@@ -27,6 +27,10 @@
 "%lld modified" = "%lld 个已修改";
 "%lld deleted" = "%lld 个已删除";
 "Name" = "名称";
+"Expand folder" = "展开文件夹";
+"Collapse folder" = "折叠文件夹";
+"Not counted" = "未统计";
+"Couldn’t list folder" = "无法列出文件夹内容";
 "Folder" = "文件夹";
 "Size" = "大小";
 "Items" = "项目数";

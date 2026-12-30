@@ -268,6 +268,34 @@ check(trickyText.contains("a < b and c > d"), "comparison operators survive")
 check(trickyText.contains("Array<Int>"), "indented code survives")
 check(trickyText.contains("Centered") && !trickyText.contains("<div"), "known html tags are still stripped")
 
+let tree = root.appending(path: "tree")
+write("hello", to: tree.appending(path: "src/lib/a.txt"), modified: old)
+write("swift", to: tree.appending(path: "src/lib/sub/b.txt"))
+write("bin", to: tree.appending(path: "src/Tool.app/Contents/MacOS/Tool"))
+write("{}", to: tree.appending(path: "src/Tool.app/Contents/Info.plist"))
+try? FileManager.default.createSymbolicLink(atPath: tree.appending(path: "src/link").path, withDestinationPath: "lib")
+var sawPartial = false
+let nested = FolderScanner.scan(tree, progressInterval: 0) { partial in
+    if partial.folderTotals["src/lib"]?.itemCount == 1 { sawPartial = true }
+}
+let lib = nested.folderTotals["src/lib"]
+check(sawPartial && lib?.size == 10 && lib?.itemCount == 2, "live recursive totals for nested folders")
+check(lib?.modified == nested.folderTotals["src/lib/sub"]?.modified, "newest descendant reaches each parent")
+let children = (try? FolderScanner.children(of: "src", under: tree)) ?? []
+check(children.count == 3 && children.filter { $0.item.isDirectory }.map(\.item.name) == ["lib"], "packages and symlinks stay closed")
+check(children.reduce(Int64(0)) { $0 + (nested.folderTotals[$1.item.path] ?? $1.item).size } == nested.totalSize, "expanded rows sum to their parent")
+check((try? FolderScanner.children(of: "src/link", under: tree)) == nil, "never follow symlinks when expanding")
+check((try? FolderScanner.children(of: "src/Tool.app", under: tree)) == nil, "packages cannot expand")
+check((try? FolderScanner.children(of: "src/..", under: tree)) == nil, "reject parent traversal")
+var manyFolders = FolderTally()
+for i in 0...FolderTally.folderLimit {
+    manyFolders.add(FileItem(path: "top/f\(i)", size: 0, modified: nil, isDirectory: true))
+}
+manyFolders.add(FileItem(path: "top/f0/file", size: 17, modified: old, isDirectory: false))
+let capped = manyFolders.snapshot(complete: true)
+check(capped.folderTotals.count == 50_000 && capped.folderTotals["top/f50000"] == nil, "nested totals are bounded")
+check(capped.folderTotals["top/f0"]?.size == 17, "existing totals keep updating after the cap")
+
 let rootChildren = FolderScanner.scan(root, limits: ScanLimits(maxItems: 50))
 check(rootChildren.childCount >= rootChildren.children.count, "child count covers listed children")
 

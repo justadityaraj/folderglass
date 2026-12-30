@@ -27,6 +27,10 @@
 "%lld modified" = "%lld modified";
 "%lld deleted" = "%lld deleted";
 "Name" = "Name";
+"Expand folder" = "Expand folder";
+"Collapse folder" = "Collapse folder";
+"Not counted" = "Not counted";
+"Couldn’t list folder" = "Couldn’t list folder";
 "Folder" = "Folder";
 "Size" = "Size";
 "Items" = "Items";
