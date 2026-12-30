@@ -6,13 +6,15 @@ public struct FileItem: Sendable, Hashable, Identifiable {
     public let modified: Date?
     public let isDirectory: Bool
     public let itemCount: Int
+    public let isDataless: Bool
 
-    public init(path: String, size: Int64, modified: Date?, isDirectory: Bool, itemCount: Int = 0) {
+    public init(path: String, size: Int64, modified: Date?, isDirectory: Bool, itemCount: Int = 0, isDataless: Bool = false) {
         self.path = path
         self.size = size
         self.modified = modified
         self.isDirectory = isDirectory
         self.itemCount = itemCount
+        self.isDataless = isDataless
     }
 
     public var id: String { path }
@@ -39,6 +41,7 @@ public struct FolderSummary: Sendable {
     public var images: [FileItem] = []
     public var imageCount = 0
     public var childCount = 0
+    public var datalessCount = 0
     public var readme: String?
     public var archiveFolder: String?
     public var isComplete = false
@@ -74,9 +77,13 @@ public struct FolderTally {
         let top = item.path.split(separator: "/", maxSplits: 1).first.map(String.init) ?? item.path
         let isTopLevel = top == item.path
 
+        if item.isDataless { summary.datalessCount += 1 }
         if item.isDirectory {
             if includeHidden || !item.isHidden { summary.folderCount += 1 }
-            if isTopLevel { mergeChild(top, size: 0, modified: nil, isDirectory: true, count: 0) }
+            if isTopLevel {
+                if item.isDataless { folders[top] = item }
+                else { mergeChild(top, size: 0, modified: nil, isDirectory: true, count: 0) }
+            }
             return
         }
 
@@ -97,7 +104,7 @@ public struct FolderTally {
         total.count += 1
         total.size = total.size.saturatingAdd(item.size)
         kinds[kind] = total
-        if isTopLevel, summary.readme == nil || item.name.lowercased().hasSuffix(".md"), Self.isReadme(item.name) {
+        if isTopLevel, !item.isDataless, summary.readme == nil || item.name.lowercased().hasSuffix(".md"), Self.isReadme(item.name) {
             summary.readme = item.path
         }
         largest.append(item)
@@ -187,14 +194,25 @@ public enum FolderScanner {
 
     private static let keys: [URLResourceKey] = [.fileSizeKey, .contentModificationDateKey, .isDirectoryKey, .isPackageKey, .isSymbolicLinkKey]
 
+    public static func isDataless(_ url: URL) -> Bool {
+        var info = stat()
+        return stat(url.path, &info) == 0 && info.st_flags & UInt32(SF_DATALESS) != 0
+    }
+
     public static func scan(
         _ root: URL,
         limits: ScanLimits = ScanLimits(),
         includeHidden: Bool = false,
+        isDataless: (URL) -> Bool = FolderScanner.isDataless,
         progressInterval: TimeInterval = 0.2,
         progress: (FolderSummary) -> Void = { _ in }
     ) -> FolderSummary {
         var tally = FolderTally(includeHidden: includeHidden)
+        guard !isDataless(root) else {
+            var result = tally.snapshot(complete: true)
+            result.datalessCount = 1
+            return result
+        }
         let start = Date()
         var lastReport = start
         var seen = 0
@@ -228,6 +246,8 @@ public enum FolderScanner {
             let isDirectory = (values?.isDirectory ?? false) && !(values?.isSymbolicLink ?? false)
             let size = Int64(values?.fileSize ?? 0)
             let modified = values?.contentModificationDate
+            let dataless = values?.isSymbolicLink != true && isDataless(url)
+            if isDirectory && dataless { walker.skipDescendants() }
 
             if let open = package {
                 if !isDirectory {
@@ -236,12 +256,12 @@ public enum FolderScanner {
                 }
             } else {
                 let path = relativePath(of: url, under: rootPaths)
-                if isDirectory && values?.isPackage == true {
+                if isDirectory && !dataless && values?.isPackage == true {
                     package = (FileItem(path: path, size: 0, modified: nil, isDirectory: false), level)
                     if ["photoslibrary", "musiclibrary"].contains(url.pathExtension) { walker.skipDescendants() }
                 } else {
                     if isDirectory, skippedFolders.contains(url.path) || level >= (limits.maxDepth ?? .max) { walker.skipDescendants() }
-                    tally.add(FileItem(path: path, size: isDirectory ? 0 : size, modified: modified, isDirectory: isDirectory))
+                    tally.add(FileItem(path: path, size: isDirectory ? 0 : size, modified: modified, isDirectory: isDirectory, isDataless: dataless))
                 }
             }
 

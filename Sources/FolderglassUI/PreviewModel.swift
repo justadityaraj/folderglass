@@ -10,6 +10,7 @@ public final class PreviewModel: ObservableObject {
     public let url: URL
     public let content: Content
     public let icon: NSImage
+    public let isDataless: Bool
     @Published public private(set) var summary: FolderSummary?
     @Published public private(set) var git: GitInfo?
     @Published public private(set) var readme: [MarkdownBlock] = []
@@ -23,7 +24,8 @@ public final class PreviewModel: ObservableObject {
     public init(url: URL, content: Content) {
         self.url = url
         self.content = content
-        icon = Format.icon(for: url, content: content)
+        isDataless = FolderScanner.isDataless(url)
+        icon = isDataless ? NSWorkspace.shared.icon(for: .data) : Format.icon(for: url, content: content)
     }
 
     public nonisolated static func content(for url: URL) -> Content {
@@ -45,6 +47,7 @@ public final class PreviewModel: ObservableObject {
     }
 
     public func load() async {
+        guard !isDataless else { return }
         let url = url
         switch content {
         case .markdown:
@@ -110,7 +113,7 @@ public final class PreviewModel: ObservableObject {
     }
 
     nonisolated static func markdown(at url: URL) -> [MarkdownBlock] {
-        guard let handle = try? FileHandle(forReadingFrom: url) else { return [] }
+        guard !FolderScanner.isDataless(url), let handle = try? FileHandle(forReadingFrom: url) else { return [] }
         defer { try? handle.close() }
         let data = (try? handle.read(upToCount: 512 * 1024)) ?? Data()
         return MarkdownDocument.blocks(from: String(decoding: data, as: UTF8.self))

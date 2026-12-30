@@ -13,8 +13,14 @@ struct ImageGrid: View {
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 120, maximum: 180), spacing: 12)], spacing: 12) {
                 ForEach(items) { item in
                     VStack(spacing: 5) {
-                        Thumbnail(url: root.appending(path: item.path), fallback: Format.icon(for: item))
-                            .frame(height: 110)
+                        Group {
+                            if item.isDataless {
+                                Label(localized("Not downloaded"), systemImage: "icloud").font(.caption).foregroundStyle(.secondary)
+                            } else {
+                                Thumbnail(url: root.appending(path: item.path), fallback: Format.icon(for: item))
+                            }
+                        }
+                        .frame(height: 110)
                         Text(item.name).font(.caption).lineLimit(1).truncationMode(.middle)
                         Text(Format.bytes(item.size)).font(.caption2).foregroundStyle(.secondary)
                     }
@@ -59,6 +65,7 @@ struct Thumbnail: View {
         .task(id: url) {
             guard image == nil else { return }
             image = await Task.detached(priority: .utility) { Self.load(url) }.value
+            if let image { Self.cache.setObject(image, forKey: url as NSURL) }
         }
     }
 
@@ -68,10 +75,8 @@ struct Thumbnail: View {
             kCGImageSourceCreateThumbnailWithTransform: true,
             kCGImageSourceThumbnailMaxPixelSize: 360,
         ]
-        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+        guard !FolderScanner.isDataless(url), let source = CGImageSourceCreateWithURL(url as CFURL, nil),
               let thumbnail = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
-        let image = NSImage(cgImage: thumbnail, size: NSSize(width: thumbnail.width, height: thumbnail.height))
-        cache.setObject(image, forKey: url as NSURL)
-        return image
+        return NSImage(cgImage: thumbnail, size: NSSize(width: thumbnail.width, height: thumbnail.height))
     }
 }

@@ -40,7 +40,9 @@ public struct PreviewView: View {
 
     public var body: some View {
         Group {
-            if model.content == .markdown {
+            if model.isDataless {
+                ContentUnavailableView(localized("Not downloaded"), systemImage: "icloud", description: Text(model.url.lastPathComponent))
+            } else if model.content == .markdown {
                 MarkdownView(blocks: model.readme)
             } else {
                 VStack(alignment: .leading, spacing: 14) {
@@ -94,6 +96,7 @@ public struct PreviewView: View {
         var parts = [localized("\(summary.fileCount) files")]
         if summary.folderCount > 0 { parts.append(localized("\(summary.folderCount) folders")) }
         parts.append(Format.bytes(summary.totalSize))
+        if summary.datalessCount > 0 { parts.append(localized("\(summary.datalessCount) not downloaded")) }
         if let folder = summary.archiveFolder { parts.append(localized("all inside \(folder)/")) }
         if let latest = summary.latestModified { parts.append(localized("updated \(Format.relative(latest))")) }
         if model.topLevelOnly { parts.append(localized("network drive, top level only")) }
@@ -323,11 +326,12 @@ struct FileRow: View {
             HStack(spacing: 6) {
                 Image(nsImage: Format.icon(for: item)).resizable().frame(width: 16, height: 16)
                 Text(item.name).truncationMode(.middle)
+                if item.isDataless { Label(localized("Not downloaded"), systemImage: "icloud").font(.caption).foregroundStyle(.secondary) }
             }
             .opacity(item.isHidden ? 0.55 : 1)
         case .folder: Text(item.folder).foregroundStyle(.secondary).truncationMode(.head)
-        case .size: Text(Format.bytes(item.size)).monospacedDigit()
-        case .items: Text(item.isDirectory ? item.itemCount.formatted() : "").monospacedDigit().foregroundStyle(.secondary)
+        case .size: Text(item.isDirectory && item.isDataless ? "…" : Format.bytes(item.size)).monospacedDigit()
+        case .items: Text(item.isDirectory && !item.isDataless ? item.itemCount.formatted() : "").monospacedDigit().foregroundStyle(.secondary)
         case .modified: Text(item.modified.map(Format.relative) ?? "").foregroundStyle(.secondary)
         }
     }

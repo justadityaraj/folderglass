@@ -37,7 +37,7 @@ public enum ZipListing {
     }
 
     public static func entries(of url: URL, limit: Int = ScanLimits().maxItems) -> [FileItem]? {
-        guard let data = try? Data(contentsOf: url, options: .alwaysMapped), let directory = centralDirectory(in: data) else { return nil }
+        guard !FolderScanner.isDataless(url), let data = try? Data(contentsOf: url, options: .alwaysMapped), let directory = centralDirectory(in: data) else { return nil }
         var items: [FileItem] = []
         var position = directory.offset
         for _ in 0..<directory.count {
